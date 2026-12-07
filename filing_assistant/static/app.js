@@ -12,6 +12,7 @@ const reasons = {
   requested_precision_not_disclosed:'The evidence does not support that degree of precision.',
   no_currency_amount_in_evidence:'The retrieved passage does not disclose the requested monetary amount.',
   no_explicit_causal_evidence:'A related passage was found, but it does not establish the requested cause.',
+  'rejected:hypothetical_example_only':'The drafted number is supported only by a hypothetical example.',
   hypothetical_risk_not_realized_cause:'A possible risk does not establish that an event occurred.',
   question_details_not_supported:'The retrieved evidence does not support every detail in this question.',
   insufficient_topic_support:'The retrieved passages do not provide enough support for this question.'
@@ -36,7 +37,15 @@ async function showSource(id){
 async function showCited(accessions){
   const r=await api('/api/answer',{question:$('question').value,scope:{company:$('company').value,accessions}});
   $('results').replaceChildren();
-  if(r.status==='abstained'){const box=node('div',undefined,'abstention');box.append(node('strong','No checked answer'),node('p',r.reason.startsWith('rejected:')?'A drafted answer was rejected because a quote or number did not match the source exactly.':'The retrieved passages do not state this.'),node('p','Retrieved: '+r.retrieved.join(', '),'hint'));$('results').append(box);return;}
+  if(r.status==='abstained'){
+    const defaultReason=r.reason.startsWith('rejected:')
+      ? 'A drafted answer was rejected because a quote or number did not match the source exactly.'
+      : 'The retrieved passages do not state this.';
+    const box=node('div',undefined,'abstention');
+    box.append(node('strong','No checked answer'),node('p',reasons[r.reason]||defaultReason),node('p','Retrieved: '+r.retrieved.join(', '),'hint'));
+    $('results').append(box);
+    return;
+  }
   $('results').append(node('h2','Answer, built only from the quotes below'),node('p',r.answer,'excerpt'));
   const cards=node('div',undefined,'cards');
   r.citations.forEach(c=>{const card=node('article',undefined,'card');card.append(node('h3',`${c.company} · ${c.form}`),node('p',`Report period ${c.report_period}\n${c.section.toUpperCase()} · ${c.accession}`,'meta'),node('p',c.quote,'excerpt'));const button=node('button','Inspect source ↗');button.type='button';button.addEventListener('click',()=>showSource(c.passage_id));card.append(button);cards.append(card);});

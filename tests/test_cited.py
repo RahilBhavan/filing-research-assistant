@@ -68,6 +68,19 @@ class CheckerTests(unittest.TestCase):
     def test_numbers_ignore_single_digits_and_commas(self):
         self.assertEqual(numbers('Q2 had 5,416,945 ETH, $10.9 billion and 85%.'), {'5416945', '10.9', '85'})
 
+    def test_reported_result_requires_support_outside_a_worked_example(self):
+        example = dict(passage_id='ex', text='For example, if costs are $80, operating margin is 20%.')
+        actual = dict(passage_id='actual', text='We reported an operating margin of 20% this quarter.')
+        example_citation = dict(passage_id='ex', quote='operating margin is 20%')
+        output = dict(status='answered', answer='20%', citations=[example_citation])
+        question = 'What operating margin did the issuer report?'
+        self.assertEqual(check(output, [example, actual], question=question)[:2],
+                         ('abstained', 'rejected:hypothetical_example_only'))
+        self.assertEqual(check(output, [example], question='What margin is in the example?')[0],
+                         'answered')
+        output['citations'].append(dict(passage_id='actual', quote='an operating margin of 20%'))
+        self.assertEqual(check(output, [example, actual], question=question)[0], 'answered')
+
     def test_parse_accepts_fenced_json_and_rejects_prose(self):
         self.assertEqual(parse('```json\n{"status": "abstained"}\n```')['status'], 'abstained')
         with self.assertRaises(ValueError):
