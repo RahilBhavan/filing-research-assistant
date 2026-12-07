@@ -63,11 +63,23 @@ This writes `evaluation/human-grade-v3/human-report.md`. See [`evaluation/HUMAN-
 
 ## Run it
 
+From a fresh checkout, reproduce the filing answer with Python 3.9 or newer. The bundled corpus, BM25 retriever and extractive writer need no packages, model download or API key.
+
+```sh
+python3 -B -m filing_assistant --corpus corpora/treasury answer \
+  "How many bitcoins did Strategy hold as of July 24, 2026?" \
+  --company MSTR --accession 0001050446-26-000044 --method bm25 --provider extractive
+```
+
+The answer quotes 843,775 bitcoins. For an example of a verbatim quote that still produced a wrong answer, see question `t17` in the [evaluation report](evaluation/treasury/REPORT.md).
+
+### Dense retrieval and optional model providers
+
 You need Python 3.9 or newer. CI tests 3.9 and 3.12 with the standard library alone, and 3.12 and 3.14 with the locked `embed` extra (fastembed, the default v3 retrieval), which runs the real bge-small model. The `llm` extra (anthropic) adds the Anthropic writer.
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -c requirements-lock.txt -e ".[embed,llm]"
-python3 -m unittest discover -s tests -q
+.venv/bin/python -m unittest discover -s tests -q
 ```
 
 `requirements-lock.txt` pins the versions used on Python 3.14.7. The suite ran 129 tests, all passing; without the extras, 2 real-model tests skip. No API key is needed.
