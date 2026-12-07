@@ -95,6 +95,11 @@ def parse(raw):
 
 
 NUMBER = re.compile(r'\d[\d,]*(?:\.\d+)?')
+REPORTED_RESULT = re.compile(r'\bdid\b[^?]*\breport\b|\b(?:was|were) reported\b', re.I)
+EXAMPLE = re.compile(r'\b(?:example|illustration|hypothetical)\b', re.I)
+HYPOTHETICAL_OPENING = re.compile(
+    r'^\s*(?:for example|as an illustration),?\s+(?:if|assume|suppose)\b', re.I,
+)
 
 
 def numbers(text):
@@ -102,7 +107,7 @@ def numbers(text):
     return {n.replace(',', '').rstrip('.') for n in NUMBER.findall(text) if len(n) > 1}
 
 
-def check(output, passages):
+def check(output, passages, *, question=''):
     """Deterministic gate. Returns (status, reason, answer, citations)."""
     given = {p['passage_id']: p['text'] for p in passages}
     if not isinstance(output, dict) or output.get('status') not in ('answered', 'abstained'):
@@ -125,8 +130,17 @@ def check(output, passages):
             return 'abstained', 'rejected:quote_not_verbatim', '', []
         clean.append(dict(passage_id=c['passage_id'], quote=quote))
     quoted = set().union(*(numbers(c['quote']) for c in clean))
-    if numbers(answer) - quoted:
+    answer_numbers = numbers(answer)
+    if answer_numbers - quoted:
         return 'abstained', 'rejected:number_not_in_quotes', '', []
+    # A worked example can contain a verbatim number without reporting an actual result.
+    if answer_numbers and REPORTED_RESULT.search(question) and not EXAMPLE.search(question):
+        reported_support = set().union(*(
+            numbers(c['quote']) for c in clean
+            if not HYPOTHETICAL_OPENING.match(given[c['passage_id']])
+        ))
+        if answer_numbers - reported_support:
+            return 'abstained', 'rejected:hypothetical_example_only', '', []
     return 'answered', 'checked_quotes', answer.strip(), clean
 
 
@@ -142,7 +156,7 @@ def answer(question, scope, retrieval, provider, method='dense-hybrid', k=TOP_K)
         output = parse(reply['text'])
     except (ValueError, json.JSONDecodeError):
         output = None
-    status, reason, text, citations = check(output, passages)
+    status, reason, text, citations = check(output, passages, question=question)
     by_id = {p['passage_id']: p for p in passages}
     for c in citations:
         p = by_id[c['passage_id']]
