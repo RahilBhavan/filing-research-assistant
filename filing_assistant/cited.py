@@ -98,7 +98,9 @@ NUMBER = re.compile(r'\d[\d,]*(?:\.\d+)?')
 REPORTED_RESULT = re.compile(r'\bdid\b[^?]*\breport\b|\b(?:was|were) reported\b', re.I)
 EXAMPLE = re.compile(r'\b(?:example|illustration|hypothetical)\b', re.I)
 HYPOTHETICAL_OPENING = re.compile(
-    r'^\s*(?:for example|as an illustration),?\s+(?:if|assume|suppose)\b', re.I,
+    # "For instance, we reported ..." can be a fact. Require a conditional cue.
+    r'^\s*(?:(?:for (?:example|instance)|as an illustration),?\s+(?:if|assume|suppose)|suppose)\b',
+    re.I,
 )
 
 

@@ -81,6 +81,25 @@ class CheckerTests(unittest.TestCase):
         output['citations'].append(dict(passage_id='actual', quote='an operating margin of 20%'))
         self.assertEqual(check(output, [example, actual], question=question)[0], 'answered')
 
+    def test_equivalent_example_openings_do_not_supply_reported_figures(self):
+        output = dict(status='answered', answer='20%',
+                      citations=[dict(passage_id='ex', quote='operating margin is 20%')])
+        for opening in ('For instance, if', ' FOR INSTANCE assume', 'As an illustration, suppose',
+                        'Suppose', 'Suppose that'):
+            with self.subTest(opening=opening):
+                example = dict(passage_id='ex', text=opening + ' costs are $80, operating margin is 20%.')
+                reported = check(output, [example], question='What operating margin was reported?')
+                self.assertEqual(reported, ('abstained', 'rejected:hypothetical_example_only', '', []))
+                self.assertEqual(check(output, [example], question='What margin is in this example?')[0],
+                                 'answered')
+
+    def test_for_instance_can_also_introduce_a_real_result(self):
+        text = 'For instance, we reported a 20% margin in Q2.'
+        output = dict(status='answered', answer='20%',
+                      citations=[dict(passage_id='fact', quote='we reported a 20% margin')])
+        self.assertEqual(check(output, [dict(passage_id='fact', text=text)],
+                               question='What margin did we report?')[0], 'answered')
+
     def test_parse_accepts_fenced_json_and_rejects_prose(self):
         self.assertEqual(parse('```json\n{"status": "abstained"}\n```')['status'], 'abstained')
         with self.assertRaises(ValueError):
