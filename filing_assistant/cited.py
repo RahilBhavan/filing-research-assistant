@@ -98,8 +98,66 @@ NUMBER = re.compile(r'\d[\d,]*(?:\.\d+)?')
 REPORTED_RESULT = re.compile(r'\bdid\b[^?]*\breport\b|\b(?:was|were) reported\b', re.I)
 EXAMPLE = re.compile(r'\b(?:example|illustration|hypothetical)\b', re.I)
 HYPOTHETICAL_OPENING = re.compile(
-    r'^\s*(?:for example|as an illustration),?\s+(?:if|assume|suppose)\b', re.I,
+    # "For instance, we reported ..." can be a fact. Require a conditional cue.
+    r'^\s*(?:(?:for (?:example|instance)|as an illustration),?\s+(?:if|assume|suppose)|suppose)\b',
+    re.I,
 )
+
+
+# A sentence ends at . ! or ? (plus any closing quotes or brackets) before whitespace.
+SENTENCE_END = re.compile(r'[.!?][\'"\u2019\u201d)\]]*(?=\s|$)')
+# "U.S." or "Inc." ends a word, not a sentence.
+ABBREVIATION = re.compile(
+    r'(?:\b(?:[A-Za-z]\.)*[A-Za-z]|\b(?:Inc|Corp|Co|Ltd|No|vs|approx|Mr|Ms|Dr|Jr|Sr|St|e\.g|i\.e))$', re.I)
+# Once a worked example starts, later sentences belong to it until one returns to actual results.
+RETURNS_TO_RESULTS = re.compile(
+    r'\b(?:we|the company|it) (?:reported|recorded)\b|\bwas reported\b|\bas of\b'
+    r'|\bfor the (?:three|six|nine|twelve) months ended\b'
+    r'|\bin (?:Q[1-4]|fiscal \d{4}|the (?:first|second|third|fourth) quarter of \d{4})\b', re.I)
+
+
+def sentences(passage):
+    """(start, end, text) for each sentence, keeping abbreviations and closing quotes inside."""
+    spans, begin = [], 0
+    for m in SENTENCE_END.finditer(passage):
+        if m.group()[0] == '.' and ABBREVIATION.search(passage[begin:m.start()]):
+            continue
+        spans.append((begin, m.end(), passage[begin:m.end()]))
+        begin = m.end()
+    if passage[begin:].strip():
+        spans.append((begin, len(passage), passage[begin:]))
+    return spans
+
+
+def worked_example_flags(passage):
+    """True for each sentence that opens or continues a worked example."""
+    flags, inside = [], False
+    for _, _, text in sentences(passage):
+        if HYPOTHETICAL_OPENING.match(text):
+            inside = True
+        elif inside and RETURNS_TO_RESULTS.search(text):
+            inside = False
+        flags.append(inside)
+    return flags
+
+
+def reported_numbers(quote, passage):
+    """Numbers a quote takes from sentences outside any worked example.
+
+    Judge sentences, not the passage: a hypothetical and a reported result can
+    sit side by side, and an example can run on for several sentences.
+    """
+    found = set()
+    spans = list(zip(sentences(passage), worked_example_flags(passage)))
+    start = passage.find(quote)
+    while start != -1:
+        end = start + len(quote)
+        for (lo, hi, _), example in spans:
+            lo, hi = max(lo, start), min(hi, end)
+            if lo < hi and not example:
+                found |= numbers(passage[lo:hi])
+        start = passage.find(quote, start + 1)
+    return found
 
 
 def numbers(text):
@@ -136,8 +194,7 @@ def check(output, passages, *, question=''):
     # A worked example can contain a verbatim number without reporting an actual result.
     if answer_numbers and REPORTED_RESULT.search(question) and not EXAMPLE.search(question):
         reported_support = set().union(*(
-            numbers(c['quote']) for c in clean
-            if not HYPOTHETICAL_OPENING.match(given[c['passage_id']])
+            reported_numbers(c['quote'], given[c['passage_id']]) for c in clean
         ))
         if answer_numbers - reported_support:
             return 'abstained', 'rejected:hypothetical_example_only', '', []
