@@ -104,6 +104,27 @@ HYPOTHETICAL_OPENING = re.compile(
 )
 
 
+SENTENCE = re.compile(r'.+?(?:[.!?](?=\s|$)|$)', re.S)
+
+
+def reported_numbers(quote, passage):
+    """Numbers a quote takes from sentences that do not open as a worked example.
+
+    Judge the sentence holding each number, not the passage: a hypothetical
+    sentence and a reported result can sit side by side.
+    """
+    found = set()
+    start = passage.find(quote)
+    while start != -1:
+        end = start + len(quote)
+        for s in SENTENCE.finditer(passage):
+            lo, hi = max(s.start(), start), min(s.end(), end)
+            if lo < hi and not HYPOTHETICAL_OPENING.match(s.group()):
+                found |= numbers(passage[lo:hi])
+        start = passage.find(quote, start + 1)
+    return found
+
+
 def numbers(text):
     """Numbers as digit strings; single bare digits are ignored ("Q2", "3 months")."""
     return {n.replace(',', '').rstrip('.') for n in NUMBER.findall(text) if len(n) > 1}
@@ -138,8 +159,7 @@ def check(output, passages, *, question=''):
     # A worked example can contain a verbatim number without reporting an actual result.
     if answer_numbers and REPORTED_RESULT.search(question) and not EXAMPLE.search(question):
         reported_support = set().union(*(
-            numbers(c['quote']) for c in clean
-            if not HYPOTHETICAL_OPENING.match(given[c['passage_id']])
+            reported_numbers(c['quote'], given[c['passage_id']]) for c in clean
         ))
         if answer_numbers - reported_support:
             return 'abstained', 'rejected:hypothetical_example_only', '', []

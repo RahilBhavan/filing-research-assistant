@@ -100,6 +100,21 @@ class CheckerTests(unittest.TestCase):
         self.assertEqual(check(output, [dict(passage_id='fact', text=text)],
                                question='What margin did we report?')[0], 'answered')
 
+    def test_example_sentence_does_not_hide_a_reported_result_beside_it(self):
+        hypothetical = "For instance, if demand drops, next year's margin could be 15%."
+        reported = 'In Q2, we reported an operating margin of 20%.'
+        question = 'What operating margin did we report?'
+        for text in (hypothetical + ' ' + reported, reported + ' ' + hypothetical):
+            passage = [dict(passage_id='p', text=text)]
+            with self.subTest(text=text):
+                fact = dict(status='answered', answer='20%',
+                            citations=[dict(passage_id='p', quote='reported an operating margin of 20%')])
+                self.assertEqual(check(fact, passage, question=question)[0], 'answered')
+                guess = dict(status='answered', answer='15%',
+                             citations=[dict(passage_id='p', quote="next year's margin could be 15%")])
+                self.assertEqual(check(guess, passage, question=question)[1],
+                                 'rejected:hypothetical_example_only')
+
     def test_parse_accepts_fenced_json_and_rejects_prose(self):
         self.assertEqual(parse('```json\n{"status": "abstained"}\n```')['status'], 'abstained')
         with self.assertRaises(ValueError):
