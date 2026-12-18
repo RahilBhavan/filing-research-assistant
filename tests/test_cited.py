@@ -115,6 +115,34 @@ class CheckerTests(unittest.TestCase):
                 self.assertEqual(check(guess, passage, question=question)[1],
                                  'rejected:hypothetical_example_only')
 
+    def test_worked_example_runs_on_until_the_text_returns_to_results(self):
+        example = ('For example, if BPS is 100 at the start of the year, 110 after Q1 and 125 after Q2, '
+                   'the BTC Yield for Q2 is 15%. The sum of the Q1 and Q2 BTC Yield equals the '
+                   'year-to-date BTC Yield of 25%. See the KPI notes.')
+        question = 'What year-to-date BTC Yield did the company report?'
+        continued = dict(status='answered', answer='25%',
+                         citations=[dict(passage_id='p', quote='equals the year-to-date BTC Yield of 25%')])
+        self.assertEqual(check(continued, [dict(passage_id='p', text=example)], question=question)[1],
+                         'rejected:hypothetical_example_only')
+        actual = example + ' As of June 30, 2026, we reported a year-to-date BTC Yield of 19%.'
+        fact = dict(status='answered', answer='19%',
+                    citations=[dict(passage_id='p', quote='we reported a year-to-date BTC Yield of 19%')])
+        self.assertEqual(check(fact, [dict(passage_id='p', text=actual)], question=question)[0], 'answered')
+
+    def test_abbreviations_and_closing_quotes_keep_sentences_intact(self):
+        question = 'What revenue did we report?'
+        guess = dict(status='answered', answer='$10.9 billion',
+                     citations=[dict(passage_id='p', quote='revenue could be $10.9 billion')])
+        text = 'For instance, if U.S. demand drops, revenue could be $10.9 billion.'
+        self.assertEqual(check(guess, [dict(passage_id='p', text=text)], question=question)[1],
+                         'rejected:hypothetical_example_only')
+        text = ('For instance, if demand drops, revenue could be \u201c$10.9 billion.\u201d '
+                'In Q2, we reported an operating margin of 20%.')
+        fact = dict(status='answered', answer='20%',
+                    citations=[dict(passage_id='p', quote='we reported an operating margin of 20%')])
+        self.assertEqual(check(fact, [dict(passage_id='p', text=text)],
+                               question='What operating margin did we report?')[0], 'answered')
+
     def test_parse_accepts_fenced_json_and_rejects_prose(self):
         self.assertEqual(parse('```json\n{"status": "abstained"}\n```')['status'], 'abstained')
         with self.assertRaises(ValueError):
